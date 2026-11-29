@@ -1,23 +1,49 @@
 import config from "../../config/configEnv";
 import { pool } from "../../config/db";
+import { AppError } from "../../utils/AppError";
 import { passwordHelpers } from "../../utils/passwordHelpers";
 import type { IUser } from "./auth.interface";
 import jwt, { type SignOptions } from "jsonwebtoken";
 const options: SignOptions = {
   expiresIn: "7d",
 };
+
+const ALLOWED_ROLES = ["attendee", "organizer"] as const;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const signupUserIntroDB = async (payload: IUser) => {
-  const { name, email, password, role } = payload;
+  const { name, email, password, role } = payload ?? ({} as IUser);
+
+  // Validation
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new AppError(400, "name is required");
+  }
+  if (typeof email !== "string" || !EMAIL_REGEX.test(email.trim())) {
+    throw new AppError(400, "A valid email is required");
+  }
+  if (typeof password !== "string" || password.length < 6) {
+    throw new AppError(400, "password must be at least 6 characters");
+  }
+  if (role !== undefined && !ALLOWED_ROLES.includes(role as any)) {
+    throw new AppError(400, "role must be either attendee or organizer");
+  }
+  const user = await pool.query(
+    `SELECT id, name, email, password, role FROM users WHERE email = $1`,
+    [email.trim().toLowerCase()],
+  );
+
+  if (user?.rows[0]?.email === email) {
+    throw new AppError(401, "User already Exit!!");
+  }
 
   const hashedPassword = await passwordHelpers.hashPassword(password);
 
   const result = await pool.query(
-    `
-    INSERT INTO users (name,email,password,role) VALUES($1,$2,$3,COALESCE($4, 'attendee')) RETURNING *
-    `,
-    [name, email, hashedPassword, role],
+    `INSERT INTO users (name, email, password, role)
+       VALUES ($1, $2, $3, COALESCE($4::text, 'attendee'))
+       RETURNING id, name, email, role, created_at, updated_at`,
+    [name.trim(), email.trim().toLowerCase(), hashedPassword, role ?? null],
   );
-  delete result.rows[0].password;
   return result.rows[0];
 };
 
@@ -25,32 +51,46 @@ const loginUserIntroDB = async (payload: {
   email: string;
   password: string;
 }) => {
-  const { email, password } = payload;
-  const user = await pool.query(
-    `
-    SELECT * FROM users WHERE email=$1
-    `,
-    [email],
-  );
+  const { email, password } = payload ?? ({} as typeof payload);
 
-  if (user.rowCount === 0) {
-    throw new Error("Invalid Credential");
+  // Validation
+  if (typeof email !== "string" || email.trim() === "") {
+    throw new AppError(400, "email is required");
   }
-  const matchPassword = await passwordHelpers.compareHash(
-    password,
-    user.rows[0].password,
-  );
-  if (!matchPassword) {
-    throw new Error("Invalid Credential");
+  if (typeof password !== "string" || password === "") {
+    throw new AppError(400, "password is required");
   }
 
-  const jwtPayload = {
-    id: user.rows[0].id,
-    role: user.rows[0].role,
+  const result = await pool.query(
+    `SELECT id, name, email, password, role FROM users WHERE email = $1`,
+    [email.trim().toLowerCase()],
+  );
+
+  if (result.rowCount === 0) {
+    throw new AppError(401, "Invalid email or password");
+  }
+
+  const dbUser = result.rows[0];
+
+  const isMatch = await passwordHelpers.compareHash(password, dbUser.password);
+  if (!isMatch) {
+    throw new AppError(401, "Invalid email or password");
+  }
+
+  const token = jwt.sign(
+    { id: dbUser.id, role: dbUser.role },
+    config.jwt_secret as string,
+    { expiresIn: config.jwt_expires_in } as SignOptions,
+  );
+
+  const user = {
+    id: dbUser.id,
+    name: dbUser.name,
+    email: dbUser.email,
+    role: dbUser.role,
   };
-  delete user.rows[0].password;
-  const token = jwt.sign(jwtPayload, config.jwt_secret, options);
-  return { token, jwtPayload };
+
+  return { token, user };
 };
 
 export const authService = {

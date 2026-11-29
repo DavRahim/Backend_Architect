@@ -1,16 +1,16 @@
-export class ApiResponse<T> {
-  constructor(
-    public success: boolean,
-    public message: string,
-    public data: T | null = null,
-    public statusCode?: number,
-  ) {}
+import type { Response } from "express";
 
-  static success<T>(data: T, message = "Success") {
-    return new ApiResponse(true, message, data);
+export class ApiResponse<T> {
+  public readonly success: boolean = true;
+  public readonly message: string;
+  public readonly data?: T;
+
+  constructor(message: string, data: T) {
+    this.message = message;
+    this.data = data;
   }
 
-  static error(message: string, statusCode = 500) {
-    return new ApiResponse<never>(false, message, null, statusCode);
+  static send<T>(res: Response, statusCode: number, message: string, data?: T) {
+    return res.status(statusCode).json(new ApiResponse(message, data));
   }
 }

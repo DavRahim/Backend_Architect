@@ -1,49 +1,52 @@
-import type { Request, Response } from "express";
-import { ApiResponse } from "../../utils/apiResponse";
+import type { NextFunction, Request, Response } from "express";
 import { eventService } from "./event.service";
-import type { JwtPayload } from "jsonwebtoken";
+import { ApiResponse } from "../../utils/ApiResponse";
 
-const createEvent = async (req: Request, res: Response) => {
+const createEvent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     if (!req.user) {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
-    const { id } = req.user;
-    const event = await eventService.createEventIntroDB(req.body, id);
-    res
-      .status(201)
-      .json(ApiResponse.success(event, "Event created successfully"));
+    const event = await eventService.createEventIntroDB(req.body, req.user!.id);
+
+    ApiResponse.send(res, 201, "Event created successfully", event);
   } catch (error: any) {
-    res.status(500).json(ApiResponse.error(error?.message, 500));
+    next(error);
   }
 };
 
-const getAllEvents = async (req: Request, res: Response) => {
+const getAllEvents = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
     const search =
       typeof req.query.search === "string" ? req.query.search : undefined;
     const events = await eventService.getAllEventsFromDB(search as string);
-    res
-      .status(200)
-      .json(ApiResponse.success(events, "Events retrieved successfully"));
+
+    ApiResponse.send(res, 200, "Events retrieved successfully", events);
   } catch (error: any) {
-    res.status(500).json(ApiResponse.error(error?.message, 500));
+    next(error);
   }
 };
 
-const getSingleEvent = async (req: Request, res: Response) => {
+const getSingleEvent = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
     const event = await eventService.getSingleEventFromDB(
       req.params.id as string,
     );
-    res
-      .status(200)
-      .json(ApiResponse.success(event, "Event retrieved successfully"));
+
+    ApiResponse.send(res, 200, "Event retrieved successfully", event);
   } catch (error: any) {
-    res.status(500).json(ApiResponse.error(error?.message, 500));
+    next(error);
   }
 };
-const updateEvent = async (req: Request, res: Response) => {
+const updateEvent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const UpdateEvent = await eventService.updateEventFromDB(
       req.params.id as string,
@@ -51,20 +54,19 @@ const updateEvent = async (req: Request, res: Response) => {
       req.user!,
     );
 
-    res
-      .status(200)
-      .json(ApiResponse.success(UpdateEvent, "Event updated successfully"));
+    ApiResponse.send(res, 200, "Event updated successfully", UpdateEvent);
   } catch (error: any) {
-    res.status(500).json(ApiResponse.error(error?.message, 500));
+    next(error);
   }
 };
 
-const deleteEvent = async (req: Request, res: Response) => {
+const deleteEvent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await eventService.deleteEventFromDB(req.params.id as string, req.user!);
-    res.status(200).json(ApiResponse.success("Event deleted successfully"));
+
+    ApiResponse.send(res, 200, "Event deleted successfully");
   } catch (error: any) {
-    res.status(500).json(ApiResponse.error(error?.message, 500));
+    next(error);
   }
 };
 

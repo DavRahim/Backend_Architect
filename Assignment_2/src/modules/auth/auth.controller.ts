@@ -1,29 +1,24 @@
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { authService } from "./auth.service";
-import { ApiResponse } from "../../utils/apiResponse";
+import { ApiResponse } from "../../utils/ApiResponse";
 
-const singUp = async (req: Request, res: Response) => {
+const singUp = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await authService.signupUserIntroDB(req.body);
-    res
-      .status(201)
-      .json(ApiResponse.success(user, "User registered successfully"));
-  } catch (error: any) {
-    res.status(500).json(ApiResponse.error(error?.message, 500));
+
+    ApiResponse.send(res, 201, "User registered successfully", user);
+  } catch (error) {
+    next(error);
   }
 };
 
-const login = async (req: Request, res: Response) => {
+const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { jwtPayload: user, token } = await authService.loginUserIntroDB(
-      req.body,
-    );
-    res
-      .status(200)
-      .json(ApiResponse.success({ token, user }, "Login successful"));
-    console.log(user);
+    const result = await authService.loginUserIntroDB(req.body);
+
+    ApiResponse.send(res, 200, "Login successful", result);
   } catch (error: any) {
-    res.status(500).json(ApiResponse.error(error?.message, 500));
+    next(error);
   }
 };
 

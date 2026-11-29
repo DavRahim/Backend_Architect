@@ -1,36 +1,67 @@
 import { pool } from "../../config/db";
+import { AppError } from "../../utils/AppError";
 import type { Event } from "./event.interface";
 
 const createEventIntroDB = async (payload: Event, organizerId: number) => {
   const { title, description, category, date, location, total_seats, price } =
-    payload;
+    payload ?? ({} as Event);
 
-  const organizer = await pool.query(
-    ` SELECT * FROM users WHERE id=$1
-      `,
-    [organizerId],
-  );
+  // Validation
+  for (const [key, value] of Object.entries({
+    title,
+    description,
+    category,
+    location,
+  })) {
+    if (typeof value !== "string" || value.trim() === "") {
+      throw new AppError(
+        400,
+        `${key} is required and must be a non-empty string`,
+      );
+    }
+  }
+
+  if (typeof date !== "string" || isNaN(Date.parse(date))) {
+    throw new AppError(400, "date is required and must be a valid date");
+  }
+
+  if (!Number.isInteger(total_seats) || total_seats <= 0) {
+    throw new AppError(400, "total_seats must be an integer greater than 0");
+  }
+
+  if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
+    throw new AppError(400, "price must be a number 0 or greater");
+  }
+  if (Math.round(price * 100) / 100 !== price) {
+    throw new AppError(400, "price can have at most 2 decimal places");
+  }
+
+  // Found organizer
+  const organizer = await pool.query(`SELECT id FROM users WHERE id = $1`, [
+    organizerId,
+  ]);
   if (organizer.rowCount === 0) {
-    throw new Error("organizer not exist in the database");
+    throw new AppError(401, "User no longer exists");
   }
 
   const result = await pool.query(
-    `
-    INSERT INTO events (title,description,category,date,location,total_seats, available_seats,price,organizer_id) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8) RETURNING *
-    `,
+    `INSERT INTO events
+       (title, description, category, date, location, total_seats, available_seats, price, organizer_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8)
+     RETURNING *`,
     [
-      title,
-      description,
-      category,
+      title.trim(),
+      description.trim(),
+      category.trim(),
       date,
-      location,
+      location.trim(),
       total_seats,
       price,
       organizerId,
     ],
   );
-  const event = result.rows[0];
-  return { ...event, price: parseFloat(event.price) };
+
+  return result.rows[0];
 };
 
 const getAllEventsFromDB = async (search?: string) => {
@@ -51,33 +82,25 @@ const getAllEventsFromDB = async (search?: string) => {
 const getSingleEventFromDB = async (id: string) => {
   const eventId = Number(id);
   if (!Number.isInteger(eventId) || eventId <= 0) {
-    throw new Error("Invalid event id");
+    throw new AppError(400, "Invalid event id");
   }
-  //   Search Event
-  const eventResult = await pool.query(
-    ` SELECT * FROM events WHERE id=$1
-      `,
-    [eventId],
-  );
+
+  const eventResult = await pool.query(`SELECT * FROM events WHERE id = $1`, [
+    eventId,
+  ]);
 
   if (eventResult.rowCount === 0) {
-    throw new Error("Event not found");
+    throw new AppError(404, "Event not found");
   }
 
-  const organizerResult = await pool.query(
-    `
-    SELECT * FROM users WHERE id=$1
-    `,
-    [eventResult.rows[0].organizer_id],
-  );
   const event = eventResult.rows[0];
-  const organizer = {
-    id: organizerResult.rows[0].id,
-    name: organizerResult.rows[0].name,
-    email: organizerResult.rows[0].email,
-  };
 
-  return { ...event, organizer };
+  const organizerResult = await pool.query(
+    `SELECT id, name, email FROM users WHERE id = $1`,
+    [event.organizer_id],
+  );
+
+  return { ...event, organizer: organizerResult.rows[0] };
 };
 
 type UpdatePayload = Partial<{
@@ -164,7 +187,7 @@ const updateEventFromDB = async (
 
   // Step 1: Validate Event ID
   if (!Number.isInteger(eventId) || eventId <= 0) {
-    throw new Error("Invalid event id");
+    throw new AppError(400, "Invalid event id");
   }
 
   // Step 2: Check empty body
@@ -183,10 +206,10 @@ const updateEventFromDB = async (
       allowedFields.includes(key as (typeof allowedFields)[number]) &&
       value !== undefined,
   );
-  console.log(entries);
+  // console.log(entries);
 
   if (entries.length === 0) {
-    throw new Error("At least one updatable field is required");
+    throw new AppError(400, "At least one updatable field is required");
   }
 
   // Step 3: Start Transaction
@@ -201,14 +224,14 @@ const updateEventFromDB = async (
     );
 
     if (eventResult.rowCount === 0) {
-      throw new Error("Event not found");
+      throw new AppError(401, "Event not found");
     }
 
     const event = eventResult.rows[0];
 
     // Step 5: Check Owner
     if (Number(event.organizer_id) !== user.id) {
-      throw new Error("You are not allowed to update this event");
+      throw new AppError(403, "You are not allowed to update this event");
     }
 
     // Step 6: Dynamic UPDATE
@@ -235,7 +258,10 @@ const updateEventFromDB = async (
       const newAvailableSeats = body.total_seats - sold;
 
       if (newAvailableSeats < 0) {
-        throw new Error("Total seats cannot be less than already sold tickets");
+        throw new AppError(
+          400,
+          "Total seats cannot be less than already sold tickets",
+        );
       }
 
       values.push(newAvailableSeats);
@@ -260,7 +286,7 @@ const updateEventFromDB = async (
 
     await pool.query("COMMIT");
 
-    console.log(result.rows[0]);
+    // console.log(result.rows[0]);
     return result.rows[0];
   } catch (error) {
     await pool.query("ROLLBACK");
@@ -276,7 +302,7 @@ const deleteEventFromDB = async (
   const eventId = Number(id);
 
   if (!Number.isInteger(eventId) || eventId <= 0) {
-    throw new Error("Invalid event id");
+    throw new AppError(400, "Invalid event id");
   }
 
   // Step 2: Search Event
@@ -285,14 +311,14 @@ const deleteEventFromDB = async (
   ]);
 
   if (eventResult.rowCount === 0) {
-    throw new Error("Event not found");
+    throw new AppError(401, "Event not found");
   }
 
   const event = eventResult.rows[0];
 
   // Step 3: Check Event Owner
   if (Number(event.organizer_id) !== user.id) {
-    throw new Error("You are not allowed to delete this event");
+    throw new AppError(403, "You are not allowed to delete this event");
   }
 
   // Step 4: Check Confirmed Bookings
@@ -307,7 +333,10 @@ const deleteEventFromDB = async (
   );
 
   if (bookingResult.rows[0].has_confirmed_bookings) {
-    throw new Error("Cannot delete event because confirmed bookings exist");
+    throw new AppError(
+      401,
+      "Cannot delete event because confirmed bookings exist",
+    );
   }
 
   // Step 5: Delete Event
