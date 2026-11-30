@@ -52,8 +52,8 @@
 
 ```bash
 # 1. রিপোজিটরি ক্লোন করুন
-git clone https://github.com/your-username/your-repo-name.git
-cd your-repo-name
+git clone https://github.com/DavRahim/Backend_Architect/tree/master/Assignment_2
+cd Assignment_2
 
 # 2. ডিপেন্ডেন্সি ইনস্টল করুন
 npm install
