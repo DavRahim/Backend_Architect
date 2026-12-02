@@ -5,7 +5,9 @@ import { initDatabase } from "./config/db";
 const main = async () => {
   await initDatabase();
   app.listen(config.port, () => {
-    console.log(`Event & Ticket Booking Platform App On Port: ${config.port}`);
+    console.log(
+      `EventHive project- Event & Ticket Booking Platform App On Port: ${config.port}`,
+    );
   });
 };
 

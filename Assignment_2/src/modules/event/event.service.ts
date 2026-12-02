@@ -185,12 +185,12 @@ const updateEventFromDB = async (
 ) => {
   const eventId = Number(id);
 
-  // Step 1: Validate Event ID
+  //Validate Event ID
   if (!Number.isInteger(eventId) || eventId <= 0) {
     throw new AppError(400, "Invalid event id");
   }
 
-  // Step 2: Check empty body
+  //Check empty body
   const allowedFields = [
     "title",
     "description",
@@ -212,8 +212,7 @@ const updateEventFromDB = async (
     throw new AppError(400, "At least one updatable field is required");
   }
 
-  // Step 3: Start Transaction
-  //   const client = await pool.connect();
+  //Start Transaction
 
   try {
     await pool.query("BEGIN");
@@ -229,12 +228,12 @@ const updateEventFromDB = async (
 
     const event = eventResult.rows[0];
 
-    // Step 5: Check Owner
+    // Check Owner
     if (Number(event.organizer_id) !== user.id) {
       throw new AppError(403, "You are not allowed to update this event");
     }
 
-    // Step 6: Dynamic UPDATE
+    // Dynamic UPDATE
     const setParts: string[] = [];
     const values: unknown[] = [];
 
@@ -243,7 +242,7 @@ const updateEventFromDB = async (
       setParts.push(`${key} = $${values.length}`);
     }
 
-    // Step 7: Seat Adjustment
+    // Seat Adjustment
     if (body.total_seats !== undefined) {
       const soldResult = await pool.query(
         `SELECT COALESCE(SUM(tickets_booked), 0) AS sold
@@ -269,10 +268,10 @@ const updateEventFromDB = async (
       setParts.push(`available_seats = $${values.length}`);
     }
 
-    // Step 8: Update timestamp
+    // Update timestamp
     setParts.push("updated_at = NOW()");
 
-    // Step 9: Execute UPDATE
+    // Execute UPDATE
     values.push(eventId);
 
     const updateQuery = `
@@ -298,14 +297,14 @@ const deleteEventFromDB = async (
   id: string,
   user: { id: number; role: string },
 ) => {
-  // Step 1: Validate Event ID
+  //Validate Event ID
   const eventId = Number(id);
 
   if (!Number.isInteger(eventId) || eventId <= 0) {
     throw new AppError(400, "Invalid event id");
   }
 
-  // Step 2: Search Event
+  //Search Event
   const eventResult = await pool.query(`SELECT * FROM events WHERE id = $1`, [
     eventId,
   ]);
@@ -316,12 +315,12 @@ const deleteEventFromDB = async (
 
   const event = eventResult.rows[0];
 
-  // Step 3: Check Event Owner
+  //Check Event Owner
   if (Number(event.organizer_id) !== user.id) {
     throw new AppError(403, "You are not allowed to delete this event");
   }
 
-  // Step 4: Check Confirmed Bookings
+  //Check Confirmed Bookings
   const bookingResult = await pool.query(
     `SELECT EXISTS (
        SELECT 1
@@ -334,12 +333,12 @@ const deleteEventFromDB = async (
 
   if (bookingResult.rows[0].has_confirmed_bookings) {
     throw new AppError(
-      401,
+      400,
       "Cannot delete event because confirmed bookings exist",
     );
   }
 
-  // Step 5: Delete Event
+  //Delete Event
   const result = await pool.query(
     `DELETE FROM events
      WHERE id = $1

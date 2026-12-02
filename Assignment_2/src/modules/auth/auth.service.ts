@@ -27,6 +27,8 @@ const signupUserIntroDB = async (payload: IUser) => {
   if (role !== undefined && !ALLOWED_ROLES.includes(role as any)) {
     throw new AppError(400, "role must be either attendee or organizer");
   }
+
+  // Exting user search
   const user = await pool.query(
     `SELECT id, name, email, password, role FROM users WHERE email = $1`,
     [email.trim().toLowerCase()],
@@ -35,7 +37,7 @@ const signupUserIntroDB = async (payload: IUser) => {
   if (user?.rows[0]?.email === email) {
     throw new AppError(401, "User already Exit!!");
   }
-
+  // Password Hash
   const hashedPassword = await passwordHelpers.hashPassword(password);
 
   const result = await pool.query(
@@ -54,7 +56,7 @@ const loginUserIntroDB = async (payload: {
   const { email, password } = payload ?? ({} as typeof payload);
 
   // Validation
-  if (typeof email !== "string" || email.trim() === "") {
+  if (typeof email !== "string" || !EMAIL_REGEX.test(email.trim())) {
     throw new AppError(400, "email is required");
   }
   if (typeof password !== "string" || password === "") {

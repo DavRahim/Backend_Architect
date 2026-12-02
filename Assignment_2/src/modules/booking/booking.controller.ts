@@ -1,6 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
 import { bookingService } from "./booking.service";
-import { AppError } from "../../utils/AppError";
 import { ApiResponse } from "../../utils/ApiResponse";
 
 const bookEventTicket = async (

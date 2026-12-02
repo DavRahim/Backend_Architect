@@ -16,7 +16,8 @@ app.use(express.urlencoded());
 app.get("/", (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
-    message: "this is root route, Event & Ticket Booking Platform",
+    message:
+      "This is root route, EventHive Project-Event & Ticket Booking Platform",
   });
 });
 

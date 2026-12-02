@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import config from "./configEnv";
+import { AppError } from "../utils/AppError";
 
 export const pool = new Pool({
   connectionString: config.connection_string,
@@ -53,8 +54,8 @@ export const initDatabase = async () => {
       )
     `);
 
-    console.log("Database Crate Successfully!!");
+    console.log("Table Create Successfully!!");
   } catch (error) {
-    console.log(error);
+    throw new AppError(500, "Database Error");
   }
 };

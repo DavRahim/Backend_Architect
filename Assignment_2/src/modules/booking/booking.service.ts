@@ -95,8 +95,6 @@ const getBookingEventIntroDB = async (user: { id: number; role: string }) => {
     status: row.status,
     created_at: row.created_at,
   }));
-
-  console.log(userBookingEvent);
   return userBookingEvent;
 };
 
